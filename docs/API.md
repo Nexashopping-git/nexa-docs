@@ -253,8 +253,24 @@ schema (more than one `ADMIN` account is legal) — this resolves to the first e
 
 ### `GET /accounts/:id` 🟡
 Who: ADMIN, or the account viewing itself
-Response `data`: `{ account: AccountSummary }`
+Response `data`: `{ account: AccountSummary & { referredBy: { name: string | null, businessName: string | null } | null, referredCustomerCount: number | null } }`
+Notes: `referredBy` identifies the distributor who referred a customer or distributor, when one exists. `referredCustomerCount` is returned only for distributors and counts customer accounts acquired through their referral code (`CustomerProfile.acquisitionSource = REFERRAL`); other roles receive `null`. These details are returned only for a single account, not in the account list.
 Errors: `NOT_FOUND` · `FORBIDDEN` — not admin and not your own account
+
+### `GET /accounts/:id/distributor-summary` 🟡
+
+Who: ADMIN only. Returns read-only totals for one distributor account. A non-distributor returns `BUSINESS_RULE_FAILED`; an unknown account returns `NOT_FOUND`.
+
+Response `data.summary` contains:
+
+- `customers`: `linked`, `active` (active distributor-customer relationships), `referred` (customer accounts acquired by referral), `distributorsReferred` (distributor profiles with this account as referrer). Linked and referred customer counts are different relationships.
+- `inventory`: `products` (stock-item rows), `onHandUnits`, `availableUnits` (`onHand - reserved`).
+- `orders`: `purchases` and `sales` count non-cancelled orders where the distributor is buyer or seller; `paidPurchaseValue` and `paidSalesValue` sum `grandTotal` for the respective paid, non-cancelled orders.
+- `credit`: `null` if disabled; otherwise status, term days, limit, balance, available amount, and overdue open/partially-paid charge count and outstanding amount.
+- `settlements`: `held`, `payable`, `paid` payables and `payouts`, each with a `count` and decimal-string `amount`.
+- `diary`: `pending`, `approved`, `rejected`, `reversed` entries collected by this distributor, each with a `count` and decimal-string `amount`.
+
+Money fields remain decimal strings. The endpoint does not return customer identities or individual financial records; those remain in their dedicated views.
 
 ### `PATCH /accounts/:id` 🟡
 Who: ADMIN (any field below), or the account itself (`name`, `avatarUrl` only)
@@ -1026,12 +1042,14 @@ This is a record of actual cash handovers, not a payment gateway or installment 
 | `GET /diary/me/entries?page=&limit=` | CUSTOMER, DISTRIBUTOR | `{ entries: DiaryEntry[] }`; approved entries only, page metadata |
 | `GET /diary/distributor/customers?page=&limit=` | DISTRIBUTOR | `{ customers: DiaryPerson[] }`; active linked customers, page metadata |
 | `GET /diary/distributor/entries?page=&limit=&status=` | DISTRIBUTOR | `{ entries: DiaryEntry[] }`; own submissions, page metadata |
-| `GET /diary/admin/overview` | ADMIN | `{ approvedTotal, currency: "INR", approvedEntryCount, pendingCount, recentEntries }` |
+| `GET /diary/admin/overview?month=YYYY-MM` | ADMIN | All-time `{ approvedTotal, currency: "INR", approvedEntryCount, pendingCount, recentEntries }` plus the selected month's cash, record, and installment-calendar fields described below |
 | `GET /diary/admin/customers?query=&page=&limit=` | ADMIN | `{ customers: DiaryPerson[] }`; active customer search, page metadata |
 | `GET /diary/admin/customers/:id?page=&limit=` | ADMIN | `{ customer, approvedTotal, entries: DiaryEntry[] }`; page metadata |
 | `GET /diary/admin/entries?page=&limit=&status=&customerAccountId=&distributorAccountId=&from=&to=` | ADMIN | `{ entries: DiaryEntry[] }`; page metadata |
 
 `status` may be `PENDING`, `APPROVED`, `REJECTED`, or `REVERSED`. Admin date filters are ISO timestamps with offsets. `page` defaults to 1 and `limit` to 20, with a maximum of 100.
+
+The admin overview's optional `month` uses India time, defaults to the current month, and accepts years 1900–2199. The response includes `month`, `today`, `monthlyApprovedTotal`, `monthlyPendingTotal`, `monthlyReversedTotal`, `monthlyCollections`, `monthlyRecordCounts`, and `dueDates`. Money values are decimal strings. Each `monthlyCollections` item has `date`, approved `amount` and `count`, `pendingAmount` and `pendingCount`, and `reversedAmount` and `reversedCount`. These group entries by cash receipt date in the selected month and use each entry's current status; rejected entries are excluded from the cash graph. `monthlyRecordCounts` has `added`, `newDairies`, `pending`, `approved`, `reversed`, and `rejected`. Its entry counts cover records created in the selected month and report their current statuses. `newDairies` counts customers whose first currently approved receipt falls in that month. `dueDates` lists scheduled customer anniversaries based on the first currently approved receipt, from the following month onward; it is a calendar display, not a payment schedule.
 
 ### Write routes
 

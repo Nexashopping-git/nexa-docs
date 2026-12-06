@@ -21,6 +21,7 @@ The code and migrations in each application repository are authoritative for imp
 - Distributors submit cash handover entries only for active customers in their portfolio. Submissions remain pending until an admin reviews them.
 - Admins search any active customer, record a confirmed cash receipt, and approve, reject, or reverse entries. The admin home has a **Start diary** shortcut; selecting a customer followed by the first confirmed receipt starts that customer's ledger. There is no separate enrollment or installment-schedule record.
 - An approved, non-reversed entry contributes to the customer's total. The reference amount in the API is descriptive; it does not schedule or charge installments. See the [diary API section](docs/API.md#diary-cash-receipt-ledger-october-2026).
+- The admin diary view can browse previous and future months. Its chart separates approved, pending, and reversed cash by receipt date; its records card separates new diaries from entry counts by current status. Month selection changes the graph, calendar, and records together.
 
 The user-facing hostname requested for this portal is `dairy.nexashopping.in`. Some earlier files say `diary.nexashopping.in`; use the actual deployed hostname consistently in Cloudflare and `CORS_ORIGINS`.
 
