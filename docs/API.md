@@ -1028,17 +1028,17 @@ with the identical payable set returns the original payout; conflicting reuse is
 
 ---
 
-## Diary cash-receipt ledger (October 2026)
+## Diary cash-collection ledger (December 2026)
 
-Base path: `/diary`. All routes require an existing authenticated, active account. `ADMIN` alone may use `/admin/*`; `COADMIN` is denied. Distributor submissions are limited to active customers linked to that distributor. Customer and distributor self-service reads return approved entries only.
+Base path: `/diary`. All routes except `POST /diary/email/verify` require an existing authenticated, active account. `ADMIN` alone may use `/admin/*`; `COADMIN` is denied. Distributor submissions are limited to active customers linked to that distributor. Customer self-service reads return approved and reversed entries; distributor reads show their own submissions.
 
-This is a record of actual cash handovers, not a payment gateway or installment scheduler. One handover creates one entry, even if the amount covers multiple months. No separate diary enrollment record exists. Amounts are INR decimal strings; timestamps are ISO 8601 with an offset on input and UTC in responses. Approved, non-reversed entries alone count toward totals.
+This is a record of actual ₹1,000 cash handovers, not a payment gateway. Each entry must be exactly ₹1,000. The first approved receipt creates a `DiarySchedule` with a stable monthly collection date; each approved, non-reversed entry counts as one collection. A reversal reduces the approved count but keeps the original start date. The 72-month term does not promise a return. Amounts are INR decimal strings; timestamps are ISO 8601 with an offset on input and UTC in responses.
 
 ### Read routes
 
 | Method and path | Role | Response `data` |
 | --- | --- | --- |
-| `GET /diary/me/summary` | CUSTOMER, DISTRIBUTOR | `{ account, approvedTotal, currency: "INR", approvedEntryCount, plan }`; `plan` is static reference metadata (`monthlyReferenceAmount: "1000.00"`, `durationMonths: 72`), not a schedule |
+| `GET /diary/me/summary` | CUSTOMER, DISTRIBUTOR | `{ account, approvedTotal, currency: "INR", approvedEntryCount, collection, plan }`; `collection` is null before the first approved entry or after 72 approved collections, otherwise has `installmentNumber`, `nextDueAt`, and status `UPCOMING`, `MISSED`, or `PENDING_REVIEW` |
 | `GET /diary/me/entries?page=&limit=` | CUSTOMER, DISTRIBUTOR | `{ entries: DiaryEntry[] }`; approved entries only, page metadata |
 | `GET /diary/distributor/customers?page=&limit=` | DISTRIBUTOR | `{ customers: DiaryPerson[] }`; active linked customers, page metadata |
 | `GET /diary/distributor/entries?page=&limit=&status=` | DISTRIBUTOR | `{ entries: DiaryEntry[] }`; own submissions, page metadata |
@@ -1047,9 +1047,9 @@ This is a record of actual cash handovers, not a payment gateway or installment 
 | `GET /diary/admin/customers/:id?page=&limit=` | ADMIN | `{ customer, approvedTotal, entries: DiaryEntry[] }`; page metadata |
 | `GET /diary/admin/entries?page=&limit=&status=&customerAccountId=&distributorAccountId=&from=&to=` | ADMIN | `{ entries: DiaryEntry[] }`; page metadata |
 
-`status` may be `PENDING`, `APPROVED`, `REJECTED`, or `REVERSED`. Admin date filters are ISO timestamps with offsets. `page` defaults to 1 and `limit` to 20, with a maximum of 100.
+`status` may be `PENDING`, `APPROVED`, `REJECTED`, or `REVERSED`. Admin date filters are ISO timestamps with offsets. `page` defaults to 1 and `limit` to 20, with a maximum of 100. The `account` in the diary summary and `/auth/me` includes `email` and `emailVerified`.
 
-The admin overview's optional `month` uses India time, defaults to the current month, and accepts years 1900–2199. The response includes `month`, `today`, `monthlyApprovedTotal`, `monthlyPendingTotal`, `monthlyReversedTotal`, `monthlyCollections`, `monthlyRecordCounts`, and `dueDates`. Money values are decimal strings. Each `monthlyCollections` item has `date`, approved `amount` and `count`, `pendingAmount` and `pendingCount`, and `reversedAmount` and `reversedCount`. These group entries by cash receipt date in the selected month and use each entry's current status; rejected entries are excluded from the cash graph. `monthlyRecordCounts` has `added`, `newDairies`, `pending`, `approved`, `reversed`, and `rejected`. Its entry counts cover records created in the selected month and report their current statuses. `newDairies` counts customers whose first currently approved receipt falls in that month. `dueDates` lists scheduled customer anniversaries based on the first currently approved receipt, from the following month onward; it is a calendar display, not a payment schedule.
+The admin overview's optional `month` uses India time, defaults to the current month, and accepts years 1900–2199. The response includes `month`, `today`, `monthlyApprovedTotal`, `monthlyPendingTotal`, `monthlyReversedTotal`, `monthlyCollections`, `monthlyRecordCounts`, and `dueDates`. Money values are decimal strings. Each `monthlyCollections` item has `date`, approved `amount` and `count`, `pendingAmount` and `pendingCount`, and `reversedAmount` and `reversedCount`. These group entries by cash receipt date in the selected month and use each entry's current status; rejected entries are excluded from the cash graph. `monthlyRecordCounts` has `added`, `newDairies`, `pending`, `approved`, `reversed`, and `rejected`. Its entry counts cover records created in the selected month and report their current statuses. `newDairies` counts schedules started in that month. `dueDates` lists collection anniversaries from the saved first approved receipt date for up to 72 months.
 
 ### Write routes
 
@@ -1060,8 +1060,12 @@ The admin overview's optional `month` uses India time, defaults to the current m
 | `POST /diary/admin/entries/:id/approve` | ADMIN | `{}` | `PENDING` to `APPROVED` |
 | `POST /diary/admin/entries/:id/reject` | ADMIN | `{ reason }` | `PENDING` to `REJECTED` |
 | `POST /diary/admin/entries/:id/reverse` | ADMIN | `{ reason }` | `APPROVED` to `REVERSED`, retaining audit history |
+| `POST /diary/me/email-verification` | CUSTOMER | `{ email }` | Sends a 24-hour, one-time email verification link; maximum three requests per account per hour |
+| `POST /diary/email/verify` | Public, possession of link token | `{ token }` | Consumes the link and marks the customer email verified |
 
-Creation returns `{ entry: DiaryEntry }`, HTTP 201 for a new entry or HTTP 200 for an identical idempotent replay. Review routes return `{ entry: DiaryEntry }`. `amount` must be a positive decimal string with at most two decimal places; `notes` is at most 500 characters; `idempotencyKey` is 8-128 characters; a rejection or reversal `reason` is 3-500 characters. The service also rejects implausible cash receipt dates and inactive or ineligible accounts.
+Creation returns `{ entry: DiaryEntry }`, HTTP 201 for a new entry or HTTP 200 for an identical idempotent replay. Review routes return `{ entry: DiaryEntry }`. `amount` must equal `"1000.00"` numerically; `notes` is at most 500 characters; `idempotencyKey` is 8-128 characters; a rejection or reversal `reason` is 3-500 characters. The service also rejects cash receipt dates older than 30 days, future dates, and inactive or ineligible accounts.
+
+The `diary-mailer` worker sends a welcome receipt when the first collection is approved, regular receipts for later approvals, reversal notices to customers, and rejection notices to distributors. Customer email must already be verified at the time of the event. It queues a reminder three days before and two days after a monthly collection date only when the required approved count has not been reached and no collection is pending review. It rechecks those conditions before sending. Email verification after an event does not mail old receipts. No automatic charge or return promise is made.
 
 `DiaryEntry` includes `id`, `referenceCode`, `customer`, `customerAccountId`, `collectorDistributorAccountId`, `collectorDistributor`, `createdByAccountId`, `amount`, `currency`, `cashReceivedAt`, `createdAt`, `status`, `notes`, `reason`, `approvedAt`, `rejectedAt`, and `auditEvents`. Audit events retain actor, transition, timestamp, and limited metadata. Approved amounts are not edited in place; corrections use a reasoned reversal.
 

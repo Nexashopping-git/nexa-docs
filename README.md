@@ -1,12 +1,12 @@
 # NexaShopping engineering reference
 
-This repository holds cross-repository architecture notes, API contracts, and historical plans. **Start here.** The status below was checked against the local source repositories on 2026-10-25; it does not certify the state of production deployments or live email delivery.
+This repository holds cross-repository architecture notes, API contracts, and historical plans. **Start here.** The repository map was checked on 2026-10-25 and the diary collection/email changes on 2026-12-09. These notes do not certify production deployments or live email delivery.
 
 ## Active repositories
 
 | Repository | Purpose | Deployment |
 | --- | --- | --- |
-| [nexa-server](https://github.com/NexaShopping/nexa-server) | Express API, Prisma schema and migrations | Docker Compose on the VPS (`api`, `postgres`, `caddy`) |
+| [nexa-server](https://github.com/NexaShopping/nexa-server) | Express API, Prisma schema and migrations | Docker Compose on the VPS (`api`, `diary-mailer`, `postgres`, `caddy`) |
 | [nexa-admin](https://github.com/NexaShopping/nexa-admin) | Admin panel | Vercel |
 | [nexa-distributor](https://github.com/NexaShopping/nexa-distributor) | Distributor panel | Vercel |
 | [nexa-website](https://github.com/NexaShopping/nexa-website) | Public website | Vercel |
@@ -19,15 +19,18 @@ The code and migrations in each application repository are authoritative for imp
 
 - Existing active customers and distributors sign in to the separate portal with existing-account OTP. The portal has no registration, payment, or entry-creation flow.
 - Distributors submit cash handover entries only for active customers in their portfolio. Submissions remain pending until an admin reviews them.
-- Admins search any active customer, record a confirmed cash receipt, and approve, reject, or reverse entries. The admin home has a **Start diary** shortcut; selecting a customer followed by the first confirmed receipt starts that customer's ledger. There is no separate enrollment or installment-schedule record.
-- An approved, non-reversed entry contributes to the customer's total. The reference amount in the API is descriptive; it does not schedule or charge installments. See the [diary API section](docs/API.md#diary-cash-receipt-ledger-october-2026).
+- Admins search any active customer, record a confirmed cash receipt, and approve, reject, or reverse entries. The admin home has a **Start diary** shortcut. The first approved ₹1,000 receipt saves that customer's recurring collection date.
+- An approved, non-reversed ₹1,000 entry contributes to the customer's total and counts as one monthly collection. The app displays the next date; it does not charge customers or promise a return. See the [diary API section](docs/API.md#diary-cash-collection-ledger-december-2026).
+- Customer email is optional but must be verified with a one-time link before diary receipts or reminders are sent. The diary app prompts for missing name, phone, or verified email on each sign-in. The worker queues one reminder three days before and one two days after an unpaid monthly date, skipping entries awaiting approval.
 - The admin diary view can browse previous and future months. Its chart separates approved, pending, and reversed cash by receipt date; its records card separates new diaries from entry counts by current status. Month selection changes the graph, calendar, and records together.
 
-The user-facing hostname requested for this portal is `dairy.nexashopping.in`. Some earlier files say `diary.nexashopping.in`; use the actual deployed hostname consistently in Cloudflare and `CORS_ORIGINS`.
+The portal hostname is `dairy.nexashopping.in`; use it in `DIARY_PANEL_URL` and `CORS_ORIGINS`.
+
+These collection and email changes were checked against local source on 2026-12-09. They are not a statement that production migrations, mail delivery, or the worker have been deployed.
 
 ## Distributor sign-in
 
-The distributor panel uses Firebase email/password or Google sign-in, then exchanges the verified Firebase ID token for a NexaShopping session at `POST /auth/distributor/login`. Admins assign each distributor's email. The server sends a welcome message from NexaShopping Gmail with a Firebase password link; the panel also offers **Reset password**. The former distributor panel OTP endpoints are retired; the separate diary portal still has its own existing-account OTP flow. See [the rollout guide](docs/DISTRIBUTOR-AUTH-ROLLOUT.md).
+The distributor panel uses Firebase email/password or Google sign-in, then exchanges the verified Firebase ID token for a NexaShopping session at `POST /auth/distributor/login`. Admins assign each distributor's email. The server sends a welcome message with a Firebase password link through the configured SMTP mailbox; the panel also offers **Reset password**. The former distributor panel OTP endpoints are retired; the separate diary portal still has its own existing-account OTP flow. See [the rollout guide](docs/DISTRIBUTOR-AUTH-ROLLOUT.md).
 
 ## Deployment pointers
 
