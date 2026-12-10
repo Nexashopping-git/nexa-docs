@@ -6,7 +6,7 @@ This repository holds cross-repository architecture notes, API contracts, and hi
 
 | Repository | Purpose | Deployment |
 | --- | --- | --- |
-| [nexa-server](https://github.com/NexaShopping/nexa-server) | Express API, Prisma schema and migrations | Docker Compose on the VPS (`api`, `diary-mailer`, `postgres`, `caddy`) |
+| [nexa-server](https://github.com/NexaShopping/nexa-server) | Express API, Prisma schema and migrations | Docker Compose on the VPS (`api`, `postgres`, `caddy`); the API runs the diary email scheduler |
 | [nexa-admin](https://github.com/NexaShopping/nexa-admin) | Admin panel | Vercel |
 | [nexa-distributor](https://github.com/NexaShopping/nexa-distributor) | Distributor panel | Vercel |
 | [nexa-website](https://github.com/NexaShopping/nexa-website) | Public website | Vercel |
